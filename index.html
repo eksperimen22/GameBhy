@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Space Runner - Legendary History</title>
+    <style>
+        :root {
+            --bg: #05070a;
+            --card: #121620;
+            --primary: #6c5ce7;
+            --success: #00ff88;
+            --danger: #ff4757;
+            --warning: #f1c40f;
+            --blue: #3498db;
+            --purple: #9b59b6;
+            --light-purple: #a29bfe;
+            --pink: #fd79a8;
+            --gold: #f1c40f;
+        }
+        body { background-color: var(--bg); color: white; font-family: sans-serif; margin: 0; display: flex; justify-content: center; font-size: 14px; }
+        #game-container { width: 100%; max-width: 400px; padding: 10px; box-sizing: border-box; }
+        
+        .header { display: flex; justify-content: space-between; align-items: center; background: var(--card); padding: 8px 12px; border-radius: 8px; margin-bottom: 8px; }
+        .btn-daily { background: var(--warning); border: none; padding: 5px 10px; border-radius: 5px; font-weight: bold; font-size: 11px; cursor: pointer; }
+
+        .screen {
+            height: 200px; background: radial-gradient(circle, #1e272e, #05070a);
+            border-radius: 15px; position: relative; overflow: hidden;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            border: 2px solid #222; margin-bottom: 8px;
+        }
+        #mult-text { font-size: 3.2rem; font-weight: 900; z-index: 10; margin: 0; line-height: 1; transition: all 0.2s;}
+        #live-profit { font-size: 1.2rem; font-weight: bold; z-index: 10; margin-top: 10px; height: 1.5rem; }
+        
+        .rocket { position: absolute; bottom: 10%; font-size: 40px; z-index: 5;}
+        .astro { position: absolute; bottom: 15%; left: 25%; font-size: 25px; z-index: 4; opacity: 0.6;}
+
+        .controls { background: var(--card); padding: 12px; border-radius: 15px; }
+        .input-row { display: grid; grid-template-columns: 1.5fr 1fr 1fr; gap: 5px; margin-bottom: 8px; }
+        .input-box label { display: block; font-size: 10px; color: #aaa; margin-bottom: 2px; }
+        input { width: 100%; padding: 8px; border-radius: 5px; border: 1px solid #333; background: #000; color: white; font-size: 12px; box-sizing: border-box; }
+        
+        .action-area { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; min-height: 45px; align-items: center;}
+        button { padding: 12px; border-radius: 8px; border: none; font-weight: bold; cursor: pointer; font-size: 13px; }
+        .btn-bet { background: var(--primary); color: white; grid-column: span 2; }
+        .btn-cash { background: var(--success); color: black; }
+        .btn-half { background: var(--warning); color: black; }
+        button:disabled { background: #333 !important; color: #777 !important; cursor: default;}
+
+        .history { display: flex; gap: 5px; overflow-x: auto; margin-bottom: 8px; padding-bottom: 5px; scrollbar-width: none; min-height: 25px; }
+        .h-item { padding: 4px 10px; border-radius: 6px; background: rgba(255,255,255,0.05); font-size: 10px; flex-shrink: 0; font-weight: bold; border: 1px solid rgba(255,255,255,0.1);}
+        
+        .float { animation: fly 1.5s infinite ease-in-out; }
+        @keyframes fly { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-15px); } }
+        .gold-glow { text-shadow: 0 0 15px #f1c40f; animation: pulse 0.8s infinite alternate; }
+        @keyframes pulse { from { transform: scale(1); } to { transform: scale(1.05); } }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div class="header">
+        <div>💰 <b id="balance">0</b></div>
+        <button id="daily-btn" class="btn-daily" onclick="claimDaily()">BONUS</button>
+    </div>
+
+    <div class="history" id="history-box"></div>
+
+    <div class="screen">
+        <div id="status-msg" style="font-size: 11px; color: #f1c40f; margin-bottom: 5px;">MENGHUBUNGKAN...</div>
+        <div id="mult-text">1.00x</div>
+        <div id="live-profit"></div>
+        <div id="rocket" class="rocket">🚀</div>
+        <div id="astro-man" class="astro">🧑‍🚀</div>
+    </div>
+
+    <div class="controls">
+        <div class="input-row">
+            <div class="input-box">
+                <label>Taruhan</label>
+                <input type="number" id="bet-amt" placeholder="Poin">
+            </div>
+            <div class="input-box">
+                <label>Auto</label>
+                <input type="number" id="auto-full" step="0.1" placeholder="2.0">
+            </div>
+            <div class="input-box">
+                <label>Auto 50%</label>
+                <input type="number" id="auto-half" step="0.1" placeholder="1.5">
+            </div>
+        </div>
+
+        <div id="action-buttons" class="action-area">
+            <button id="bet-btn" class="btn-bet" onclick="placeBet()">PASANG TARUHAN</button>
+        </div>
+        
+        <div style="text-align: center; font-size: 9px; color: #444; margin-top: 8px;">
+            ID: <span id="did"></span>
+        </div>
+    </div>
+</div>
+
+<script>
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    function sound(f, d, t='sine') {
+        try {
+            const o = audioCtx.createOscillator(); const g = audioCtx.createGain();
+            o.type = t; o.frequency.value = f; o.connect(g); g.connect(audioCtx.destination);
+            g.gain.setValueAtTime(0.05, audioCtx.currentTime); o.start(); o.stop(audioCtx.currentTime+d);
+        } catch(e) {}
+    }
+
+    let user = JSON.parse(localStorage.getItem('space_v9_season')) || { points: 10, lastClaim: 0, history: [] };
+    let game = { state: "IDLE", mult: 1.0, crash: 0, bet: 0, hasBet: false, halfDone: false, loop: null };
+
+    function init() {
+        document.getElementById('did').innerText = btoa(navigator.userAgent).slice(0,8);
+        updateUI(); renderHistory(); checkDaily(); startCycle();
+    }
+
+    function save() { localStorage.setItem('space_v9_season', JSON.stringify(user)); }
+    function updateUI() { document.getElementById('balance').innerText = Math.floor(user.points).toLocaleString(); }
+    
+    function checkDaily() {
+        const wait = 24*60*60*1000;
+        const btn = document.getElementById('daily-btn');
+        if (Date.now() - user.lastClaim < wait) { btn.disabled = true; btn.innerText = "WAIT"; }
+        else { btn.disabled = false; btn.innerText = "BONUS"; }
+    }
+
+    function claimDaily() {
+        user.points += 5; user.lastClaim = Date.now(); save(); updateUI(); checkDaily(); sound(600, 0.2);
+    }
+
+    // Helper untuk menentukan warna berdasarkan angka
+    function getColorByMult(m) {
+        if (m >= 5000) return '#f1c40f'; // Gold
+        if (m >= 31) return '#fd79a8';   // Pink
+        if (m >= 16) return '#a29bfe';   // Light Purple
+        if (m >= 6) return '#9b59b6';    // Purple
+        if (m >= 2) return '#3498db';    // Blue
+        return '#ffffff';                // White
+    }
+
+    async function startCycle() {
+        while (true) {
+            if (user.history.length >= 300) {
+                user.history = [];
+                save(); renderHistory();
+            }
+
+            game.state = "BETTING"; game.hasBet = false; game.halfDone = false; game.bet = 0;
+            const mTxt = document.getElementById('mult-text');
+            mTxt.className = ""; mTxt.style.color = "white"; mTxt.innerText = "1.00x";
+            document.getElementById('rocket').innerText = "🚀";
+            document.getElementById('rocket').className = "rocket";
+            document.getElementById('astro-man').style.display = "block";
+            document.getElementById('live-profit').innerText = "";
+            resetActionButtons();
+
+            for (let i = 5; i > 0; i--) {
+                document.getElementById('status-msg').innerText = `PENGUMPULAN TARUHAN - ${i}s...`;
+                await new Promise(r => setTimeout(r, 1000));
+            }
+
+            game.state = "FLYING";
+            document.getElementById('bet-btn').disabled = true; 
+            game.mult = 1.0;
+            game.crash = generateCrash();
+            document.getElementById('status-msg').innerText = "MELUNCUR!";
+            document.getElementById('rocket').className = "rocket float";
+            
+            if (game.hasBet) renderInGameButtons();
+            else document.getElementById('action-buttons').innerHTML = `<p style="color:#666; font-size:11px; grid-column:span 2; text-align:center">MENONTON...</p>`;
+            
+            await new Promise(resolve => {
+                game.loop = setInterval(() => {
+                    let speed = game.mult < 100 ? 0.006 : 0.05;
+                    game.mult += (game.mult * speed) + 0.01;
+                    
+                    if (game.mult >= 5000) { game.mult = 5000; clearInterval(game.loop); resolve(); return; }
+
+                    updateMultiplierUI();
+                    checkAutos();
+
+                    if (game.mult >= game.crash) { clearInterval(game.loop); resolve(); }
+                }, 100);
+            });
+
+            if (game.mult >= 5000) {
+                if (game.hasBet || game.halfDone) doCashout(100);
+                document.getElementById('status-msg').innerText = "LEGENDARY REACHED! 5000X";
+                sound(1000, 1, 'triangle');
+            } else {
+                game.state = "CRASHED";
+                document.getElementById('rocket').innerText = "💥";
+                document.getElementById('astro-man').style.display = "none";
+                document.getElementById('mult-text').innerText = "BOOM! " + game.mult.toFixed(2);
+                document.getElementById('mult-text').style.color = "#ff4757";
+                document.getElementById('live-profit').innerText = "";
+                sound(100, 0.4, 'sawtooth');
+            }
+
+            user.history.unshift(game.mult);
+            save(); renderHistory();
+            await new Promise(r => setTimeout(r, 3000));
+        }
+    }
+
+    function updateMultiplierUI() {
+        const txt = document.getElementById('mult-text');
+        const profitTxt = document.getElementById('live-profit');
+        txt.innerText = game.mult.toFixed(2) + "x";
+
+        let currentColor = getColorByMult(game.mult);
+        txt.style.color = currentColor;
+        if (game.mult >= 5000) txt.classList.add("gold-glow");
+
+        if (game.hasBet) {
+            let potential = Math.floor(game.bet * game.mult);
+            profitTxt.innerText = "+" + potential.toLocaleString();
+            profitTxt.style.color = currentColor;
+        } else if (game.halfDone) {
+            let potential = Math.floor(game.bet * game.mult);
+            profitTxt.innerText = "Sisa: +" + potential.toLocaleString();
+            profitTxt.style.color = currentColor;
+        }
+    }
+
+    function generateCrash() {
+        const highMultCount = user.history.filter(h => h >= 100).length;
+        if (Math.random() < 0.12) return 1.00;
+        
+        if (highMultCount >= 3) {
+            return parseFloat((1.1 + Math.random() * 20 + (Math.random() * 70)).toFixed(2));
+        }
+
+        if (Math.random() < 0.001) return 5000.00; 
+        if (Math.random() < 0.01) return parseFloat((100 + Math.random() * 400).toFixed(2));
+
+        const complexity = Math.random() * (Date.now() % 10);
+        return parseFloat((1.1 + (Math.random() * 5) + complexity).toFixed(2));
+    }
+
+    function placeBet() {
+        if (game.state !== "BETTING") return;
+        const amt = parseInt(document.getElementById('bet-amt').value);
+        if (amt > 0 && amt <= user.points) {
+            user.points -= amt; game.bet = amt; game.hasBet = true;
+            document.getElementById('bet-btn').disabled = true;
+            document.getElementById('bet-btn').innerText = "BERHASIL DIPASANG";
+            updateUI(); save();
+        }
+    }
+
+    function checkAutos() {
+        if (!game.hasBet) return;
+        const autoH = parseFloat(document.getElementById('auto-half').value);
+        const autoF = parseFloat(document.getElementById('auto-full').value);
+        if (!game.halfDone && autoH > 1 && game.mult >= autoH) doCashout(50);
+        if (game.hasBet && autoF > 1 && game.mult >= autoF) doCashout(100);
+    }
+
+    function doCashout(pct) {
+        if (!game.hasBet || (game.state !== "FLYING" && game.mult < 5000)) return;
+        if (pct === 100) {
+            user.points += (game.bet * game.mult);
+            game.hasBet = false;
+            document.getElementById('live-profit').innerText = "CASH OUT!";
+            document.getElementById('action-buttons').innerHTML = `<p style="color:#00ff88; font-size:11px; grid-column:span 2; text-align:center">POIN DIAMANKAN!</p>`;
+        } else if (pct === 50 && !game.halfDone) {
+            user.points += ((game.bet/2) * game.mult);
+            game.bet /= 2; game.halfDone = true;
+            const b = document.getElementById('half-btn'); if(b) { b.disabled = true; b.innerText = "50% OK"; }
+        }
+        updateUI(); save(); sound(800, 0.1, 'triangle');
+    }
+
+    function renderInGameButtons() {
+        document.getElementById('action-buttons').innerHTML = `
+            <button class="btn-cash" onclick="doCashout(100)">CASH 100%</button>
+            <button id="half-btn" class="btn-half" onclick="doCashout(50)">CASH 50%</button>
+        `;
+    }
+
+    function resetActionButtons() {
+        document.getElementById('action-buttons').innerHTML = `<button id="bet-btn" class="btn-bet" onclick="placeBet()">PASANG TARUHAN</button>`;
+    }
+
+    function renderHistory() {
+        const box = document.getElementById('history-box');
+        if (user.history.length === 0) {
+            box.innerHTML = `<div style="font-size:10px; color:#444">New Season Started...</div>`;
+            return;
+        }
+        box.innerHTML = user.history.map(h => {
+            let color = getColorByMult(h);
+            // Khusus warna crash di bawah 2x di history tetap merah agar kontras
+            if (h < 2) color = '#ff4757';
+            return `<div class="h-item" style="color:${color}; border-color:${color}44">${h.toFixed(2)}x</div>`;
+        }).join('');
+    }
+
+    init();
+</script>
+</body>
+</html>
